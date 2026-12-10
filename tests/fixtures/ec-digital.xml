@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0">
+  <channel>
+    <title>Shaping Europe's digital future</title>
+    <link>https://digital-strategy.ec.europa.eu/</link>
+    <item>
+      <title>Commission opens consultation on the Cyber Resilience Act reporting obligations</title>
+      <link>https://digital-strategy.ec.europa.eu/en/news/cra-consultation</link>
+      <guid>https://digital-strategy.ec.europa.eu/en/news/cra-consultation</guid>
+      <pubDate>2026-11-28</pubDate>
+      <description>The Cyber Resilience Act obligations apply from 11 December 2027. Manufacturers must report actively exploited vulnerabilities by 11 September 2026.</description>
+    </item>
+    <item>
+      <title>DORA: new implementing technical standards on the register of information</title>
+      <link>https://digital-strategy.ec.europa.eu/en/library/dora-rts-register</link>
+      <guid>https://digital-strategy.ec.europa.eu/en/library/dora-rts-register</guid>
+      <pubDate>2026-11-20</pubDate>
+      <description>Financial entities must maintain a register of information on ICT third-party arrangements and submit it to supervisors.</description>
+    </item>
+  </channel>
+</rss>

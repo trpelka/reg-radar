@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>CERT Polska</title>
+    <link>https://cert.pl/</link>
+    <item>
+      <title>Ustawa o krajowym systemie cyberbezpieczeństwa — nowe obowiązki dla dostawców usług zarządzanych</title>
+      <link>https://cert.pl/posts/2026/11/ksc-obowiazki/?utm_source=rss&amp;utm_medium=feed</link>
+      <guid>https://cert.pl/posts/2026/11/ksc-obowiazki/</guid>
+      <pubDate>Mon, 30 Nov 2026 09:00:00 +0000</pubDate>
+      <description><![CDATA[<p>Organy zobowiązane muszą zgłosić podmioty do systemu S46 najpóźniej do 31 stycznia 2027.</p>]]></description>
+    </item>
+    <item>
+      <title>Podatność w popularnym serwerze poczty — aktualizacja natychmiastowa</title>
+      <link>https://cert.pl/posts/2026/11/podatnosc-poczta/</link>
+      <guid>https://cert.pl/posts/2026/11/podatnosc-poczta/</guid>
+      <pubDate>Tue, 25 Nov 2026 12:30:00 +0000</pubDate>
+      <description>Krytyczna podatność CVE-2026-40121 w komponencie X. Zalecana aktualizacja.</description>
+    </item>
+  </channel>
+</rss>
