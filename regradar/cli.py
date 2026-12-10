@@ -26,9 +26,19 @@ def _run_id() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H%MZ")
 
 
-def cmd_sources(_args) -> int:
+def _load_sources(args) -> list[dict]:
+    base = list(src.SOURCES)
+    cfg = getattr(args, "config", None)
+    if cfg:
+        extra = src.load_config(cfg)
+        base.extend(extra)
+    return base
+
+
+def cmd_sources(args) -> int:
+    sources = _load_sources(args)
     _out(f"{'id':<12}{'country':<9}{'lang':<6}{'role':<16}verified  url")
-    for s in src.SOURCES:
+    for s in sources:
         _out(f"{s['id']:<12}{s['country']:<9}{s['lang']:<6}{s['role']:<16}{str(s['verified']):<10}{s['url']}")
     _out("")
     _out(f"UNVERIFIED — {len(src.PENDING)} authorities without a stable feed (not covered):")
@@ -61,7 +71,7 @@ def cmd_collect(args) -> str:
     run_id = args.run_id or _run_id()
     store.start_run(conn, run_id)
 
-    selected = [s for s in src.SOURCES if not args.only or s["id"] in args.only]
+    selected = [s for s in _load_sources(args) if not args.only or s["id"] in args.only]
     seen: set[str] = set()
     totals = {"new": 0, "changed": 0, "ok": 0, "fail": 0}
 
@@ -134,6 +144,74 @@ def cmd_brief(args) -> int:
     return _render(args, args.run_id or row["run_id"])
 
 
+
+def cmd_list(args) -> int:
+    conn = store.connect(args.db)
+    rows = store.list_docs(
+        conn,
+        topic=args.topic or None,
+        country=args.country or None,
+        kind=args.kind or None,
+        since=args.since or None,
+        q=args.q or None,
+        limit=args.limit,
+    )
+    conn.close()
+    if getattr(args, "json", False):
+        import json
+        _out(json.dumps([dict(r) for r in rows], ensure_ascii=False, indent=2))
+        return 0
+    for r in rows:
+        topics = (r["topics"] or "").strip()
+        _out(f"[{r['published'] or r['last_seen'][:10]}] {r['country']:<3} {r['kind']:<12} {r['title']}")
+        _out(f"  {r['source_name']} | {topics} | {r['url']}")
+    _out(f"{len(rows)} item(s)")
+    return 0
+
+
+def cmd_changes(args) -> int:
+    conn = store.connect(args.db)
+    run_id = args.run_id
+    if not run_id:
+        row = conn.execute("SELECT run_id FROM runs ORDER BY started DESC LIMIT 1").fetchone()
+        if row is None:
+            _out("no runs yet")
+            return 1
+        run_id = row["run_id"]
+    rows = store.changes_for_run(conn, run_id)
+    conn.close()
+    if getattr(args, "json", False):
+        import json
+        _out(json.dumps([dict(r) for r in rows], ensure_ascii=False, indent=2))
+        return 0
+    _out(f"run {run_id}: {len(rows)} change(s)")
+    for r in rows:
+        _out(f"- {r['change']:<7} {r['country']:<3} {r['title']}")
+        _out(f"  {r['url']}")
+    return 0
+
+
+def cmd_export(args) -> int:
+    conn = store.connect(args.db)
+    rows = store.list_docs(conn, topic=args.topic or None, country=args.country or None,
+                           kind=args.kind or None, since=args.since or None, q=args.q or None,
+                           limit=args.limit)
+    conn.close()
+    os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
+    if args.format == "json":
+        import json
+        with open(args.out, "w", encoding="utf-8") as fh:
+            json.dump([dict(r) for r in rows], fh, ensure_ascii=False, indent=2)
+    else:
+        import csv
+        fields = ["uid","source_id","source_name","country","lang","role","title","url","published","summary","topics","kind","deadline","first_seen","last_seen","status"]
+        with open(args.out, "w", encoding="utf-8", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=fields)
+            w.writeheader()
+            for r in rows:
+                w.writerow({k: r[k] for k in fields})
+    _out(f"exported {len(rows)} row(s) to {args.out}")
+    return 0
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="regradar", description="NIS2 / DORA / CRA regulatory radar")
     sub = p.add_subparsers(dest="command", required=True)
@@ -144,6 +222,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--days", type=int, default=30, help="window label for the brief")
         sp.add_argument("--only", default="", help="comma-separated source ids")
         sp.add_argument("--fixtures", default=None, help="directory of <source-id>.xml instead of network")
+        sp.add_argument("--config", default=None, help="JSON config with extra RSS/Atom sources")
         sp.add_argument("--focus", default="nis2,dora,cra,ksc-pl",
                         help="comma-separated topics that count as regulatory (default: nis2,dora,cra,ksc-pl)")
         sp.add_argument("--obligations", default=os.path.join("data", "obligations.csv"),
@@ -151,6 +230,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--run-id", default=None)
 
     s = sub.add_parser("sources", help="list feeds and known gaps")
+    s.add_argument("--config", default=None, help="JSON config with extra RSS/Atom sources")
     s.set_defaults(func=cmd_sources)
 
     c = sub.add_parser("collect", help="fetch feeds and record changes")
@@ -164,6 +244,35 @@ def build_parser() -> argparse.ArgumentParser:
     r = sub.add_parser("run", help="collect then render")
     common(r)
     r.set_defaults(func=cmd_run)
+
+    ls = sub.add_parser("list", help="query stored documents")
+    ls.add_argument("--db", default=os.path.join("data", "regradar.db"))
+    ls.add_argument("--topic", default="")
+    ls.add_argument("--country", default="")
+    ls.add_argument("--kind", default="")
+    ls.add_argument("--since", default="")
+    ls.add_argument("--q", default="", help="title/summary substring (case-insensitive)")
+    ls.add_argument("--limit", type=int, default=50)
+    ls.add_argument("--json", action="store_true")
+    ls.set_defaults(func=cmd_list)
+
+    ch = sub.add_parser("changes", help="show changes recorded in a run")
+    ch.add_argument("--db", default=os.path.join("data", "regradar.db"))
+    ch.add_argument("--run-id", default=None)
+    ch.add_argument("--json", action="store_true")
+    ch.set_defaults(func=cmd_changes)
+
+    ex = sub.add_parser("export", help="export stored documents to JSON/CSV")
+    ex.add_argument("--db", default=os.path.join("data", "regradar.db"))
+    ex.add_argument("--out", required=True)
+    ex.add_argument("--format", choices=["json", "csv"], default="json")
+    ex.add_argument("--topic", default="")
+    ex.add_argument("--country", default="")
+    ex.add_argument("--kind", default="")
+    ex.add_argument("--since", default="")
+    ex.add_argument("--q", default="")
+    ex.add_argument("--limit", type=int, default=5000)
+    ex.set_defaults(func=cmd_export)
     return p
 
 

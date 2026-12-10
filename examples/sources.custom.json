@@ -1,0 +1,13 @@
+﻿{
+  "sources": [
+    {
+      "id": "enisa-news",
+      "name": "ENISA News (example - verify feed URL before relying on it)",
+      "country": "EU",
+      "lang": "en",
+      "url": "https://www.enisa.europa.eu/news/rss.xml",
+      "role": "EU agency",
+      "verified": false
+    }
+  ]
+}

@@ -216,3 +216,37 @@ class TestObligations(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_load_config_filters_invalid(self):
+        import tempfile, json, os
+        from regradar.sources import load_config
+        cfg = {"sources": [
+            {"id": "ok", "name": "OK", "country": "EU", "lang": "en", "url": "https://example.com/feed.xml", "role": "test"},
+            {"id": "bad", "url": "file:///etc/passwd"},
+            {"id": "", "url": "https://x.example/rss"},
+            {"id": "dup", "url": "https://a.example/rss"},
+            {"id": "dup", "url": "https://b.example/rss"},
+        ]}
+        with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8') as fh:
+            json.dump(cfg, fh)
+            name = fh.name
+        try:
+            items = load_config(name)
+        finally:
+            os.unlink(name)
+        self.assertEqual([i['id'] for i in items], ['ok', 'dup'])
+        self.assertFalse(items[0]['verified'])
+        self.assertEqual(items[1]['url'], 'https://a.example/rss')
+
+    def test_list_docs_filters(self):
+        conn = store.connect(':memory:')
+        conn.execute("INSERT INTO docs(uid,source_id,source_name,country,lang,role,title,url,published,summary,body_hash,topics,kind,deadline,first_seen,last_seen,times_seen,status) VALUES('u1','s','S','PL','pl','cert','NIS2 thing','https://x/1','2026-01-01','sum','h','nis2','advisory','','2026-01-01','2026-01-01',1,'active')")
+        conn.execute("INSERT INTO docs(uid,source_id,source_name,country,lang,role,title,url,published,summary,body_hash,topics,kind,deadline,first_seen,last_seen,times_seen,status) VALUES('u2','s','S','FR','fr','cert','Other','https://x/2','2026-01-02','sum','h2','phishing','advisory','','2026-01-02','2026-01-02',1,'active')")
+        conn.commit()
+        rows = store.list_docs(conn, topic='nis2')
+        self.assertEqual([r['uid'] for r in rows], ['u1'])
+        rows = store.list_docs(conn, country='FR')
+        self.assertEqual([r['uid'] for r in rows], ['u2'])
+        rows = store.list_docs(conn, q='nis2')
+        self.assertEqual(len(rows), 1)
+        conn.close()

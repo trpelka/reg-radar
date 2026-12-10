@@ -82,7 +82,7 @@ PENDING: list[dict] = [
     {"country": "NO", "authority": "NSM", "url": "https://www.nsm.stat.no/rss", "status": "html only", "needs": "HTML adapter"},
     {"country": "DK", "authority": "CFCS", "url": "https://www.cfcs.dk/da/nyheder/rss", "status": "html only", "needs": "HTML adapter"},
     {"country": "FI", "authority": "Traficom", "url": "https://www.traficom.fi/en/rss", "status": "404", "needs": "HTML adapter"},
-    {"country": "CZ", "authority": "NÚKIB", "url": "https://www.nukib.cz/en/news/rss", "status": "404", "needs": "HTML adapter"},
+    {"country": "CZ", "authority": "NUKIB", "url": "https://www.nukib.cz/en/news/rss", "status": "404", "needs": "HTML adapter"},
     {"country": "PL", "authority": "Ministerstwo Cyfryzacji (KSC/NIS2)", "url": "https://www.gov.pl/web/cyfryzacja", "status": "html only", "needs": "HTML adapter — highest value for the PL product"},
 ]
 
@@ -296,3 +296,39 @@ def parse_feed(source: dict, text: str) -> list[Item]:
             )
         )
     return items
+
+
+def load_config(path: str) -> list[dict]:
+    # Load extra sources from JSON: {"sources":[{"id","name","country","lang","url","role","verified"?}, ...]}
+    # Only http(s) URLs accepted. verified defaults False unless explicitly set true.
+    import json
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    items = data.get("sources") if isinstance(data, dict) else data
+    if not isinstance(items, list):
+        raise ValueError("config must be a list or {'sources': [...]} ")
+    out = []
+    seen = set()
+    for raw in items:
+        if not isinstance(raw, dict):
+            continue
+        sid = str(raw.get("id") or "").strip()
+        url = str(raw.get("url") or "").strip()
+        name = str(raw.get("name") or sid).strip()
+        if not sid or not url:
+            continue
+        if not url.startswith(("http://", "https://")):
+            continue
+        if sid in seen:
+            continue
+        seen.add(sid)
+        out.append({
+            "id": sid,
+            "name": name,
+            "country": str(raw.get("country") or "??").upper()[:4],
+            "lang": str(raw.get("lang") or "en").lower()[:8],
+            "url": url,
+            "role": str(raw.get("role") or "custom feed"),
+            "verified": bool(raw.get("verified", False)),
+        })
+    return out

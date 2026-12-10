@@ -4,8 +4,9 @@ Evidence-led regulatory radar for NIS2 / DORA / CRA / national cyber rules.
 It watches official feeds, records what changed, and renders a brief where every
 item points back to a primary source.
 
-Built for the boring but expensive problem: "what moved, where, since last week,
-and what does the source actually say?" Not a newsletter. Not legal advice.
+Built for the boring but expensive problem: **"what moved, where, since last
+week, and what does the source actually say?"** Not a newsletter. Not legal
+advice.
 
 ## What it does
 
@@ -15,6 +16,9 @@ and what does the source actually say?" Not a newsletter. Not legal advice.
 - Emits an evidence CSV (`source, url, date, quote, grade, kind`) and a Markdown brief.
 - Keeps an obligation matrix (`data/obligations.csv`) for "who must do what, by when" rows,
   with explicit `unverified` status when a quote is not yet captured.
+- Lets you query/export the stored corpus (`list`, `changes`, `export`).
+- Can load extra RSS/Atom feeds from a JSON config (so you can add your own authority feed without editing code).
+- Runs on a schedule in GitHub Actions (`.github/workflows/collect.yml`) and uploads the brief as an artifact.
 
 ## Why this shape
 
@@ -31,16 +35,41 @@ they summarize without evidence. reg-radar is conservative:
 ```bash
 python -m unittest discover -s tests -v
 
-# dry/offline run against fixtures
-python -m regradar collect --fixtures tests/fixtures --db data/regradar.db --out out
-python -m regradar brief   --db data/regradar.db --out out --obligations data/obligations.csv
+# list verified feeds + known gaps
+python -m regradar sources
+
+# dry/offline run against fixtures (no network)
+python -m regradar run --fixtures tests/fixtures --db data/regradar.db --out out/latest
 
 # live run (uses network)
-python -m regradar collect --db data/regradar.db --out out
-python -m regradar brief   --db data/regradar.db --out out --obligations data/obligations.csv
+python -m regradar run --db data/regradar.db --out out/latest --days 30
 ```
 
 No third-party dependencies. Python 3.11+.
+
+## Commands
+
+```bash
+python -m regradar sources [--config examples/sources.custom.json]
+python -m regradar collect --db data/regradar.db --out out/latest [--fixtures tests/fixtures] [--config my-sources.json]
+python -m regradar brief   --db data/regradar.db --out out/latest --obligations data/obligations.csv
+python -m regradar run     --db data/regradar.db --out out/latest --days 30
+
+# query the stored corpus
+python -m regradar list --db data/regradar.db --topic nis2 --since 2026-01-01 --limit 20
+python -m regradar list --db data/regradar.db --country PL --q ransomware --json
+python -m regradar changes --db data/regradar.db            # latest run
+python -m regradar changes --db data/regradar.db --run-id 2026-12-03T...
+
+# export for downstream use
+python -m regradar export --db data/regradar.db --out out/latest/items.json --format json
+python -m regradar export --db data/regradar.db --out out/latest/nl.csv --format csv --country NL
+```
+
+Useful flags:
+- `--only cert-fr,cert-pl` limit to specific sources
+- `--focus nis2,dora,cra,ksc-pl` which topics count as "regulatory" in the brief
+- `--config path.json` load extra RSS/Atom feeds (see below)
 
 ## Output
 
@@ -78,6 +107,29 @@ The obligation matrix is the durable part:
 The point: a missed obligation is worse than a missed headline, so unverified rows
 stay visible until a primary quote is captured.
 
+## Add your own feeds
+
+Create a JSON config (see `examples/sources.custom.json`):
+
+```json
+{
+  "sources": [
+    {
+      "id": "my-authority",
+      "name": "My Authority Feed",
+      "country": "DE",
+      "lang": "de",
+      "url": "https://example.org/feed.xml",
+      "role": "national CERT",
+      "verified": false
+    }
+  ]
+}
+```
+
+Then run with `--config my-sources.json`. Only `http(s)` RSS/Atom URLs are accepted.
+Feeds default to `verified: false` unless you explicitly mark them trusted.
+
 ## Sources
 
 Live feeds (checked): CERT-PL, CERT-FR (ANSSI/CERT-FR), NCSC UK, European
@@ -105,6 +157,12 @@ Grades are labels for evidence handling; they are not legal conclusions.
 - The tool does not decide applicability. NIS2/DORA/CRA scope depends on entity/sector/role.
 - No paywalled sources, no private data, no scraping behind logins.
 
+## Scheduled runs
+
+`.github/workflows/collect.yml` runs the collector weekly (and on manual dispatch),
+exports a JSON snapshot, and uploads `brief.md`/`evidence.csv`/`items.json` as a workflow artifact.
+Review the artifact; do not treat it as legal advice.
+
 ## Tests
 
 ```bash
@@ -112,7 +170,7 @@ python -m unittest discover -s tests -v
 ```
 
 Covers: parsing, dedupe, state transitions, deadline/kind detection, obligation
-matrix rendering, and "unverified stays visible".
+matrix rendering, "unverified stays visible", config loading, and store filters.
 
 ## License
 

@@ -193,3 +193,33 @@ def source_health_for_run(conn: sqlite3.Connection, run_id: str) -> list[sqlite3
     return conn.execute(
         "SELECT * FROM source_health WHERE run_id=? ORDER BY status, source_id", (run_id,)
     ).fetchall()
+
+
+def list_docs(conn: sqlite3.Connection, *, topic: str | None = None, country: str | None = None,
+              kind: str | None = None, since: str | None = None, q: str | None = None,
+              limit: int = 100) -> list[sqlite3.Row]:
+    where = ["status != 'gone'"]
+    args: list = []
+    if topic:
+        where.append("(',' || topics || ',') LIKE ?")
+        args.append(f"%,{topic},%")
+    if country:
+        where.append("country = ?")
+        args.append(country.upper())
+    if kind:
+        where.append("kind = ?")
+        args.append(kind)
+    if since:
+        where.append("(published >= ? OR last_seen >= ?)")
+        args.extend([since, since])
+    if q:
+        where.append("(lower(title) LIKE ? OR lower(summary) LIKE ?)")
+        like = f"%{q.lower()}%"
+        args.extend([like, like])
+    sql = f"SELECT * FROM docs WHERE {' AND '.join(where)} ORDER BY COALESCE(published, last_seen) DESC LIMIT ?"
+    args.append(limit)
+    return conn.execute(sql, args).fetchall()
+
+
+def recent_runs(conn: sqlite3.Connection, limit: int = 10) -> list[sqlite3.Row]:
+    return conn.execute("SELECT * FROM runs ORDER BY started DESC LIMIT ?", (limit,)).fetchall()
